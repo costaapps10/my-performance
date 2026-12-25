@@ -180,17 +180,62 @@ addEventListener('change', ev => {
 });
 
 // Pantalla de registro e inicio de sesión de la versión publicada
-function authScreen(msg = '') {
+// Mensaje de acceso: explicación en español y, debajo, la respuesta literal de Supabase
+const AUTH_ERRORS = {
+  invalid_credentials:'Correo o contraseña incorrectos. Si aún no tienes cuenta, pulsa «Crear cuenta».',
+  email_not_confirmed:'Tu cuenta existe, pero falta confirmar el correo.',
+  user_already_exists:'Ese correo ya tiene cuenta: pulsa «Entrar».',
+  email_exists:'Ese correo ya tiene cuenta: pulsa «Entrar».',
+  weak_password:'La contraseña es demasiado débil. Usa una más larga, con letras y números.',
+  email_address_invalid:'Supabase no acepta esa dirección de correo.',
+  email_address_not_authorized:'El servicio de correo de prueba de Supabase solo envía a los miembros de tu proyecto. Configura un SMTP propio o desactiva la confirmación por correo.',
+  over_email_send_rate_limit:'Supabase ha llegado al límite de correos. Espera una hora antes de volver a intentarlo.',
+  over_request_rate_limit:'Demasiados intentos seguidos. Espera unos minutos.',
+  signup_disabled:'El registro de cuentas nuevas está desactivado en Supabase.',
+  email_provider_disabled:'El registro con correo está desactivado en Supabase.'
+};
+function authError(e) {
+  if (e instanceof TypeError) return 'No se puede conectar con Supabase. Revisa tu conexión y la URL. (' + e.message + ')';
+  const text = AUTH_ERRORS[e.code] || (e.status === 401 ? 'Supabase ha rechazado la clave de la app.' : /sending .*email/i.test(e.message) ? 'Supabase no ha podido enviar el correo de confirmación.' : 'No se ha podido completar.');
+  return `${text}\nSupabase: ${e.message} (${e.status || 'sin estado'}${e.code && e.code !== e.status ? ', ' + e.code : ''}) · versión ${Cloud.cfg.build || 'local'}`;
+}
+// Vuelta desde el enlace del correo de confirmación
+function authReturn() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (!p.has('access_token') && !p.has('error_description')) return authScreen();
+  history.replaceState(null, '', location.pathname); route = 'inicio';
+  p.has('access_token') ? authScreen('Correo confirmado. Escribe tus datos y pulsa «Entrar».', {ok:true})
+    : authScreen('El enlace del correo no es válido o ha caducado: ' + p.get('error_description'));
+}
+function authScreen(msg = '', {ok = false, email = '', resend = false} = {}) {
   document.body.dataset.route = 'bienvenida';
   $('#app').innerHTML = `<main class="welcome"><img src="brand/logo-oscuro.svg" alt="My Performance"><p class="slogan">TU OBJETIVO. TU PROGRESO.<br><span class="acc">TU MEJOR VERSIÓN.</span></p>
-  <form id="auth" class="card" style="width:min(360px,100%);text-align:left"><label>Correo<input type="email" name="email" autocomplete="email" required></label><label>Contraseña (mínimo 8)<input type="password" name="password" minlength="8" autocomplete="current-password" required></label>
-  <p class="small warn" role="alert">${esc(msg)}</p><button class="pri big" name="in">Entrar</button><button class="big" name="up">Crear cuenta</button></form></main>`;
-  $('#auth').onsubmit = async ev => {
-    ev.preventDefault();
-    const f = ev.target.elements, isNew = ev.submitter?.name === 'up', email = f.email.value.trim();
+  <form id="auth" class="card" style="width:min(360px,100%);text-align:left"><label>Correo<input type="email" name="email" autocomplete="email" autocapitalize="none" value="${esc(email)}" required></label><label>Contraseña (mínimo 8)<input type="password" name="password" minlength="8" autocomplete="current-password" required></label>
+  <p class="small ${ok ? 'acc' : 'warn'}" role="alert" style="white-space:pre-line;overflow-wrap:anywhere">${esc(msg)}</p>${resend ? '<button type="button" class="sm" id="resend">Reenviar correo de confirmación</button>' : ''}<button class="pri big" name="in">Entrar</button><button type="button" class="big" name="up">Crear cuenta</button></form></main>`;
+  const form = $('#auth'), f = form.elements;
+  // Cada botón tiene su propia acción: no depende de cuál «envió» el formulario (falla en algunos iPhone)
+  const run = async (isNew) => {
+    if (!form.reportValidity()) return;
+    const mail = f.email.value.trim(), password = f.password.value;
+    const buttons = form.querySelectorAll('button'), note = form.querySelector('[role=alert]');
+    buttons.forEach(b => b.disabled = true);
+    note.className = 'small mut'; note.textContent = isNew ? 'Creando cuenta…' : 'Entrando…';
     try {
-      if (!await Cloud.signIn(email, f.password.value, isNew)) return authScreen('Te hemos enviado un correo. Confírmalo y pulsa «Entrar».');
-      UI.started = true; await boot();
-    } catch (e) { authScreen(e.status === 429 ? 'Demasiados intentos o correos. Espera unos minutos.' : /already registered/i.test(e.message) ? 'Ese correo ya tiene cuenta: pulsa «Entrar».' : e.status === 400 ? 'Correo o contraseña incorrectos, o cuenta sin confirmar.' : e.status === 401 ? 'La clave de Supabase no es válida. Revisa la configuración en Vercel.' : e.message === 'Failed to fetch' ? 'No se puede conectar con Supabase. Revisa tu conexión y la URL.' : e.message); }
+      if (isNew) {
+        const result = await Cloud.signUp(mail, password);
+        if (result === 'confirmar') return authScreen(`Cuenta creada. Hemos enviado un correo a ${mail}: abre el enlace para confirmarla y después pulsa «Entrar». Mira también en spam.`, {ok:true, email:mail, resend:true});
+        if (result === 'existe') return authScreen('Ese correo ya tiene cuenta: pulsa «Entrar».', {email:mail});
+        toast('Cuenta creada.');
+      } else await Cloud.signIn(mail, password);
+    } catch (e) { return authScreen(authError(e), {email:mail, resend:e.code === 'email_not_confirmed'}); }
+    UI.started = true;
+    try { await boot(); } catch (e) { console.error(e); toast('Has entrado, pero no se han podido cargar los datos: ' + e.message); }
+  };
+  form.onsubmit = ev => { ev.preventDefault(); run(false); };
+  f.up.onclick = () => run(true);
+  if (resend) $('#resend').onclick = async () => {
+    const mail = f.email.value.trim();
+    try { await Cloud.resend(mail); authScreen('Correo reenviado a ' + mail + '.', {ok:true, email:mail}); }
+    catch (e) { authScreen(authError(e), {email:mail, resend:true}); }
   };
 }

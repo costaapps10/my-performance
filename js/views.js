@@ -15,7 +15,7 @@ function recCard(p) {
 function workoutRow(w) {
   return `<div class="item"><div><b>${esc(w.name)}</b><div class="small mut">${w.sport ? `${fdate(w.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})} · ${cardioText(w)}` : `${fdate(w.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})} · ${plural(w.exercises.filter(e=>setsOf(e).length).length, 'ejercicio')} · ${w.duration ? hm(w.duration) : 'sin duración'} · ${fvol(volume(w))}`}</div></div>${btn('Ver','view',{id:w.id},'sm')}</div>`;
 }
-function weightSeries(exId) { return history(exId).map(h => ({label:fdate(h.date), value:toU(h.top)})); }
+function weightSeries(exId) { return exHistory(exId).map(h => ({label:fdate(h.date), value:toU(h.top)})); }
 
 const Views = {
   inicio() {
@@ -23,7 +23,7 @@ const Views = {
     const last = list[list.length-1], next = nextPlanned(), recs = pendingRecs(), notes = notices();
     const todayR = routineById(plannedOn(today()));
     const weeks = [...Array(8)].map((_,i) => { const s = addDays(wk, -7*(7-i)); return {label:fdate(s), value:trainedDays(s, addDays(s,6), list).size}; });
-    const ids = usedIds(list).sort((a,b) => history(b).length - history(a).length);
+    const ids = usedIds(list).sort((a,b) => exHistory(b).length - exHistory(a).length);
     if (!ids.includes(UI.dash)) UI.dash = ids[0];
     const prs = ids.map(id => ({id, r:records(id)})).filter(x => x.r.weight.top > 0).sort((a,b) => b.r.weight.date.localeCompare(a.r.weight.date)).slice(0,5);
     const all = UI.act === 'all', span = all ? list : list.filter(w => w.date >= addDays(today(), -6) && w.date <= today());
@@ -84,7 +84,7 @@ const Views = {
     if (!ids.includes(UI.ex)) UI.ex = ids[0];
     let detail = empty('Completa un entrenamiento y aquí verás la evolución de cada ejercicio.');
     if (UI.ex) {
-      const h = history(UI.ex), r = records(UI.ex), st = stall(UI.ex), p = progression(UI.ex);
+      const h = exHistory(UI.ex), r = records(UI.ex), st = stall(UI.ex), p = progression(UI.ex);
       const dates = [...h].reverse().map(x => [x.wid, fdate(x.date,{day:'numeric',month:'short',year:'2-digit'})]);
       if (!h.some(x => x.wid === UI.cmpA)) UI.cmpA = h[0].wid;
       if (!h.some(x => x.wid === UI.cmpB)) UI.cmpB = h[h.length-1].wid;
@@ -118,7 +118,7 @@ const Views = {
     const ul = (a, none) => a.length ? `<div class="list">${a.map(x => `<div class="item"><div>${esc(x)}</div></div>`).join('')}</div>` : empty(none);
     const ups = c.ev.filter(e => e.type === 'up'), prs = c.ev.filter(e => e.type === 'pr');
     const stalled = usedIds().map(stall).filter(Boolean);
-    const gains = usedIds(c.list).map(id => { const h = history(id, c.list), before = history(id).filter(x => x.date < from).pop() || h[0]; return {id, pct:before.score ? (Math.max(...h.map(x=>x.score))-before.score)/before.score*100 : 0}; }).filter(x => x.pct > 0).sort((a,b) => b.pct-a.pct);
+    const gains = usedIds(c.list).map(id => { const h = exHistory(id, c.list), before = exHistory(id).filter(x => x.date < from).pop() || h[0]; return {id, pct:before.score ? (Math.max(...h.map(x=>x.score))-before.score)/before.score*100 : 0}; }).filter(x => x.pct > 0).sort((a,b) => b.pct-a.pct);
     const musclePct = {}; gains.forEach(g => (musclePct[exById(g.id).muscle] ||= []).push(g.pct));
     const buckets = week ? [...Array(7)].map((_,i) => { const d = addDays(from,i); return {label:DAYS[i].slice(0,3), value:toU(sum(c.list.filter(w=>w.date===d).map(volume)))}; })
       : [...Array(6)].map((_,i) => { const s = addDays(monday(to), -7*(5-i)); return {label:fdate(s), value:toU(sum(live().filter(w => w.date >= s && w.date <= addDays(s,6)).map(volume)))}; });

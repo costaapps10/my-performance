@@ -22,15 +22,20 @@ const hint = key.slice(0, 20) + '…' + key.slice(-4) + ' (' + key.length + ' ca
   console.log('Proyecto: ' + url);
   console.log('Clave:    ' + hint);
   // Prueba real: Supabase tiene que aceptar esta clave para este proyecto
-  let res, detail = '';
+  let res, detail = '', settings = {};
   try {
     res = await fetch(url + '/auth/v1/settings', {headers:{apikey:key}, signal:AbortSignal.timeout(15000)});
     const text = await res.text();
-    try { const d = JSON.parse(text); detail = d.message || d.msg || ''; } catch (e) {}
+    try { const d = JSON.parse(text); detail = d.message || d.msg || ''; settings = d; } catch (e) {}
   } catch (e) { stop('no se puede conectar con ' + url + ' (' + (e.cause?.code || e.message) + '). Revisa que la URL sea la de tu proyecto y que no esté pausado.'); }
   if (res.status === 401 || res.status === 403) stop('Supabase rechaza la clave (' + res.status + ' ' + detail + '). No corresponde a este proyecto, está incompleta o se desactivó. Compara el principio y el final de arriba con Supabase > Project Settings > API Keys.');
   if (!res.ok) stop('Supabase respondió ' + res.status + ' ' + detail + '. Comprueba que el proyecto esté activo.');
   console.log('Supabase ha aceptado la clave.');
+  // Configuración de registro del proyecto (solo informa)
+  if (settings.external) {
+    console.log('Registro de cuentas nuevas: ' + (settings.disable_signup || !settings.external.email ? 'DESACTIVADO (Authentication > Sign In / Providers)' : 'permitido'));
+    console.log('Confirmación por correo: ' + (settings.mailer_autoconfirm ? 'desactivada, la cuenta entra al momento' : 'ACTIVADA, hay que abrir el enlace del correo'));
+  }
 
   fs.rmSync('dist', {recursive:true, force:true});
   fs.mkdirSync('dist');

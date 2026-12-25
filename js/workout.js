@@ -1,6 +1,6 @@
 'use strict';
 // Editor de entrenamientos (en curso y registro manual) y cronómetros
-function lastSession(exId, excludeId) { return history(exId).filter(h => h.wid !== excludeId).pop(); }
+function lastSession(exId, excludeId) { return exHistory(exId).filter(h => h.wid !== excludeId).pop(); }
 function newEntry(exId, sets, reps, rest, weight) {
   const ex = exById(exId), last = lastSession(exId), next = S.recs.next[exId];
   sets ||= last ? last.sets.length : ex.sets || 3; reps ||= (last && last.e.targetReps) || ex.reps || 12;

@@ -244,7 +244,7 @@ document.addEventListener('visibilitychange', async () => {
 
 async function boot() {
   route = location.hash.slice(1) || 'inicio';
-  if (Cloud.cfg && !Cloud.session) return authScreen();
+  if (Cloud.cfg && !Cloud.session) return authReturn();
   if (window.MP_CONFIG && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
   // Enlace de confirmación del correo: se limpia la dirección
   if (location.hash.includes('access_token=')) { history.replaceState(null, '', location.pathname); route = 'inicio'; }

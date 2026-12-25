@@ -6,8 +6,9 @@ const Cloud = {
   ls(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } },
   async raw(path, {method = 'GET', body, headers = {}, token} = {}) {
     const r = await fetch(this.cfg.url.replace(/\/$/,'') + path, {method, headers:{apikey:this.cfg.key, 'Content-Type':'application/json', ...(token ? {Authorization:'Bearer '+token} : {}), ...headers}, body:body === undefined ? undefined : JSON.stringify(body)});
-    const text = await r.text(), data = text ? JSON.parse(text) : null;
-    if (!r.ok) throw Object.assign(new Error(data?.msg || data?.message || data?.error_description || 'Error '+r.status), {status:r.status, code:data?.code});
+    const text = await r.text(); let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = {message:text.slice(0,120)}; }
+    if (!r.ok) throw Object.assign(new Error(data?.msg || data?.message || data?.error_description || 'Error '+r.status), {status:r.status, code:data?.error_code || data?.code});
     return data;
   },
   keep(d) { this.session = d && {token:d.access_token, refresh:d.refresh_token, uid:d.user.id, email:d.user.email, until:Date.now() + (d.expires_in || 3600)*1000}; this.ls('mp:session', this.session); },
@@ -23,12 +24,22 @@ const Cloud = {
   },
   async api(path, o = {}) { return this.raw('/rest/v1/' + path, {...o, token:await this.token()}); },
   rpc(name, args = {}) { return this.api('rpc/'+name, {method:'POST', body:args}); },
-  async signIn(email, password, isNew) {
-    const d = await this.raw(isNew ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password', {method:'POST', body:{email, password}});
-    if (!d.access_token) return false; // falta confirmar el correo
+  // Entrar (inicio de sesión) y Crear cuenta (signUp) son peticiones distintas de Supabase Auth
+  async signIn(email, password) {
+    this.start(await this.raw('/auth/v1/token?grant_type=password', {method:'POST', body:{email, password}}));
+  },
+  // Devuelve 'dentro', 'confirmar' (correo enviado) o 'existe'
+  async signUp(email, password) {
+    const d = await this.raw('/auth/v1/signup?redirect_to=' + encodeURIComponent(location.origin + location.pathname), {method:'POST', body:{email, password}});
+    if (d.access_token) { this.start(d); return 'dentro'; }
+    // Con la confirmación activada, un correo ya registrado devuelve un usuario sin identidades
+    return (d.identities || d.user?.identities)?.length === 0 ? 'existe' : 'confirmar';
+  },
+  resend(email) { return this.raw('/auth/v1/resend?redirect_to=' + encodeURIComponent(location.origin + location.pathname), {method:'POST', body:{type:'signup', email}}); },
+  start(d) {
     // Si en este dispositivo había otra cuenta, no se mezclan sus datos
     if (this.ls('mp:owner') && this.ls('mp:owner') !== d.user.id) { this.ls('mp:cache', null); this.ls('mp:outbox', null); try { ['active','run'].forEach(k => localStorage.removeItem('forja:'+k)); } catch (e) {} }
-    this.ls('mp:owner', d.user.id); this.keep(d); return true;
+    this.ls('mp:owner', d.user.id); this.keep(d);
   },
   pending() { return Object.keys(this.ls('mp:outbox') || {}).length; },
   // Prueba real: escribe un dato, lo vuelve a leer y lo borra
