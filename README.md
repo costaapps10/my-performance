@@ -21,7 +21,7 @@ Si ya tienes el repositorio: **Add file > Upload files**, arrastra todo encima y
 3. **Environment Variables**, añade las dos (Production y Preview):
    - `SUPABASE_URL` = `https://yxgyopnciyhxqozpykef.supabase.co`
    - `SUPABASE_PUBLISHABLE_KEY` = tu clave `sb_publishable_...`
-4. **Deploy**. Si falta una variable, la publicación se detiene y el registro dice cuál.
+4. **Deploy**. Durante la compilación se pregunta a Supabase si acepta la clave. Si falta una variable o la rechaza, la publicación se detiene y el registro dice por qué (la versión anterior sigue en línea).
 5. Si cambias una variable más adelante: Deployments > **Redeploy**.
 
 ## 4. Direcciones permitidas en Supabase
