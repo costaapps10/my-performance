@@ -191,6 +191,6 @@ function authScreen(msg = '') {
     try {
       if (!await Cloud.signIn(email, f.password.value, isNew)) return authScreen('Te hemos enviado un correo. Confírmalo y pulsa «Entrar».');
       UI.started = true; await boot();
-    } catch (e) { authScreen(e.status === 400 ? 'Correo o contraseña incorrectos, o cuenta sin confirmar.' : e.message); }
+    } catch (e) { authScreen(e.status === 429 ? 'Demasiados intentos o correos. Espera unos minutos.' : /already registered/i.test(e.message) ? 'Ese correo ya tiene cuenta: pulsa «Entrar».' : e.status === 400 ? 'Correo o contraseña incorrectos, o cuenta sin confirmar.' : e.status === 401 ? 'La clave de Supabase no es válida. Revisa la configuración en Vercel.' : e.message === 'Failed to fetch' ? 'No se puede conectar con Supabase. Revisa tu conexión y la URL.' : e.message); }
   };
 }

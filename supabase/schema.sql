@@ -1,11 +1,36 @@
--- MY PERFORMANCE · esquema completo. En un proyecto NUEVO de Supabase: SQL Editor > pegar todo > Run.
--- Todo es privado por defecto: cada tabla tiene RLS.
+-- MY PERFORMANCE · esquema completo para un proyecto de Supabase SIN estas tablas.
+-- SQL Editor > New query > pegar todo > Run. Si algo falla, no se crea nada.
+-- Todo es privado por defecto: cada tabla tiene Row Level Security (RLS).
+begin;
+do $$ begin
+  if to_regclass('public.profiles') is not null then raise exception 'Ya existe una tabla "profiles": no se ha cambiado nada. Avisa antes de continuar.'; end if;
+end $$;
 
--- Entrenamientos, rutinas y ajustes: solo su dueño
-create table docs (
+-- Datos privados. Cada fila pertenece a un usuario y solo él puede verla.
+create table exercises (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  path text not null, data jsonb not null check (pg_column_size(data) < 500000),
-  primary key (user_id, path)
+  id text not null, name text not null, muscle text not null default '', data jsonb not null,
+  primary key (user_id, id)
+);
+create table routines (
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  id text not null, name text not null, position int not null default 0, data jsonb not null,
+  primary key (user_id, id)
+);
+create table workouts (  -- gimnasio, ciclismo y asistencias
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  id text not null, date date not null, data jsonb not null check (pg_column_size(data) < 500000),
+  primary key (user_id, id)
+);
+create table runs (
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  id text not null, date date not null, km numeric not null, duration_s numeric not null, data jsonb not null check (pg_column_size(data) < 500000),
+  primary key (user_id, id)
+);
+create table user_data (  -- ajustes, semana, objetivos, medidas, favoritos y borrador
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  key text not null, data jsonb not null check (pg_column_size(data) < 500000),
+  primary key (user_id, key)
 );
 create table profiles (
   id uuid primary key references auth.users on delete cascade,
@@ -95,6 +120,46 @@ $$ select exists(select 1 from challenge_members where challenge_id=c and user_i
 create function owns_challenge(c uuid) returns boolean language sql stable security definer set search_path = public as
 $$ select exists(select 1 from challenges where id=c and owner=auth.uid()) $$;
 
+-- Guardar y leer los datos privados (security invoker: se aplican las políticas de cada tabla)
+create function save_doc(p_path text, p_data jsonb default null) returns void language plpgsql security invoker set search_path = public as
+$$ declare me uuid := auth.uid(); k text := substring(p_path from 3); wid text; begin
+  if me is null then raise exception 'Sin sesión'; end if;
+  if p_data = 'null'::jsonb then p_data := null; end if;
+  if p_path like 'u/lists/workouts/%' then
+    wid := split_part(p_path, '/', 4);
+    delete from workouts where user_id = me and id = wid;
+    delete from runs where user_id = me and id = wid;
+    if p_data is null then return; end if;
+    if p_data->>'sport' = 'running' then
+      insert into runs values (me, wid, (p_data->>'date')::date, (p_data->>'km')::numeric, (p_data->>'duration')::numeric, p_data);
+    else insert into workouts values (me, wid, (p_data->>'date')::date, p_data);
+    end if;
+    return;
+  end if;
+  if k = 'plan' then
+    delete from routines where user_id = me;
+    insert into routines select me, r->>'id', coalesce(r->>'name',''), n, r
+      from jsonb_array_elements(coalesce(p_data->'routines','[]')) with ordinality t(r, n) on conflict do nothing;
+    p_data := p_data - 'routines';
+  elsif k = 'library' then
+    delete from exercises where user_id = me;
+    insert into exercises select me, e->>'id', coalesce(e->>'name',''), coalesce(e->>'muscle',''), e
+      from jsonb_array_elements(coalesce(p_data->'custom','[]')) e on conflict do nothing;
+    p_data := p_data - 'custom';
+  end if;
+  if p_data is null then delete from user_data where user_id = me and key = k;
+  else insert into user_data values (me, k, p_data) on conflict (user_id, key) do update set data = excluded.data;
+  end if;
+end $$;
+create function load_docs() returns table(path text, data jsonb) language sql stable security invoker set search_path = public as
+$$ select 'u/' || d.key, case d.key
+       when 'plan' then d.data || jsonb_build_object('routines', coalesce((select jsonb_agg(r.data order by r.position) from routines r where r.user_id = auth.uid()), '[]'))
+       when 'library' then d.data || jsonb_build_object('custom', coalesce((select jsonb_agg(e.data order by e.id) from exercises e where e.user_id = auth.uid()), '[]'))
+       else d.data end
+     from user_data d where d.user_id = auth.uid()
+   union all select 'u/lists/workouts/' || w.id, w.data from workouts w where w.user_id = auth.uid()
+   union all select 'u/lists/workouts/' || r.id, r.data from runs r where r.user_id = auth.uid() $$;
+
 -- Funciones que usa la app
 create function find_user(name text) returns table(id uuid, username text) language sql stable security definer set search_path = public as
 $$ select p.id, p.username from profiles p where p.username = lower(name) and auth.uid() is not null and not blocked_between(auth.uid(), p.id) $$;
@@ -152,7 +217,11 @@ create trigger n3 after insert on comments for each row execute function notify(
 create trigger n4 after insert on challenge_members for each row execute function notify();
 create trigger n5 after insert on group_members for each row execute function notify();
 
-alter table docs enable row level security;
+alter table exercises enable row level security;
+alter table routines enable row level security;
+alter table workouts enable row level security;
+alter table runs enable row level security;
+alter table user_data enable row level security;
 alter table profiles enable row level security;
 alter table friendships enable row level security;
 alter table blocks enable row level security;
@@ -165,7 +234,11 @@ alter table challenges enable row level security;
 alter table challenge_members enable row level security;
 alter table notifications enable row level security;
 
-create policy d_own on docs for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy own_exercises on exercises for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy own_routines on routines for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy own_workouts on workouts for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy own_runs on runs for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy own_user_data on user_data for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy p_read on profiles for select using (id = auth.uid() or is_friend(id));
 create policy p_insert on profiles for insert with check (id = auth.uid());
 create policy p_update on profiles for update using (id = auth.uid()) with check (id = auth.uid());
@@ -196,8 +269,8 @@ create policy cm_update on challenge_members for update using (user_id = auth.ui
 create policy cm_leave on challenge_members for delete using (user_id = auth.uid() or owns_challenge(challenge_id));
 
 -- Permisos mínimos (las estadísticas no se leen directamente de la tabla)
-revoke all on docs, profiles, friendships, blocks, groups, group_members, posts, likes, comments, challenges, challenge_members, notifications from anon, authenticated;
-grant select, insert, update, delete on docs to authenticated;
+revoke all on exercises, routines, workouts, runs, user_data, profiles, friendships, blocks, groups, group_members, posts, likes, comments, challenges, challenge_members, notifications from anon, authenticated;
+grant select, insert, update, delete on exercises, routines, workouts, runs, user_data to authenticated;
 grant select (id, username, sports, goal, stats_visibility) on profiles to authenticated;
 grant insert, update on profiles to authenticated;
 grant select, insert, delete on friendships, blocks, group_members, posts, likes, comments, challenge_members to authenticated;
@@ -206,3 +279,4 @@ grant update (status) on friendships to authenticated;
 grant update (accepted, score) on challenge_members to authenticated;
 revoke execute on all functions in schema public from public, anon;
 grant execute on all functions in schema public to authenticated;
+commit;

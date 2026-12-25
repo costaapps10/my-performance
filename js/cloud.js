@@ -30,9 +30,19 @@ const Cloud = {
     if (this.ls('mp:owner') && this.ls('mp:owner') !== d.user.id) { this.ls('mp:cache', null); this.ls('mp:outbox', null); try { ['active','run'].forEach(k => localStorage.removeItem('forja:'+k)); } catch (e) {} }
     this.ls('mp:owner', d.user.id); this.keep(d); return true;
   },
+  pending() { return Object.keys(this.ls('mp:outbox') || {}).length; },
+  // Prueba real: escribe un dato, lo vuelve a leer y lo borra
+  async test() {
+    const mark = uid();
+    await this.rpc('save_doc', {p_path:'u/_prueba', p_data:{mark}});
+    const rows = await this.api('rpc/load_docs?path=eq.u%2F_prueba', {method:'POST', body:{}});
+    await this.rpc('save_doc', {p_path:'u/_prueba', p_data:null});
+    if (rows.find(r => r.path === 'u/_prueba')?.data.mark !== mark) throw new Error('el dato leído no coincide');
+  },
   async signOut() {
     await this.flush();
-    if (Object.keys(this.ls('mp:outbox') || {}).length) return false;
+    if (this.pending()) return false;
+    try { await this.raw('/auth/v1/logout?scope=local', {method:'POST', token:await this.token()}); } catch (e) { console.warn(e); }
     ['mp:session','mp:cache','mp:owner','forja:active','forja:run'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
     this.session = null; return true;
   },
@@ -48,10 +58,13 @@ const Cloud = {
     return this.flushing = (this.flushing || Promise.resolve()).then(async () => {
       for (const [path, item] of Object.entries(this.ls('mp:outbox') || {})) {
         try {
-          if (item.data === null) await this.api('docs?path=eq.' + encodeURIComponent(path), {method:'DELETE'});
-          else await this.api('docs?on_conflict=user_id,path', {method:'POST', body:{user_id:this.session.uid, path, data:item.data}, headers:{Prefer:'resolution=merge-duplicates,return=minimal'}});
+          await this.rpc('save_doc', {p_path:path, p_data:item.data});
           const o = this.ls('mp:outbox') || {}; if (o[path]?.v === item.v) { delete o[path]; this.ls('mp:outbox', o); }
-        } catch (e) { console.warn('Pendiente de sincronizar', e.message); return; }
+        } catch (e) {
+          console.warn('Pendiente de sincronizar', path, e.message); this.lastError = e.message;
+          // Un dato rechazado no bloquea al resto; sin conexión o sin sesión, se para y se reintenta después
+          if (!(e.status >= 400 && e.status < 500) || e.status === 401 || e.status === 429) return;
+        }
       }
     });
   },
@@ -60,7 +73,9 @@ const Cloud = {
     await this.flush();
     let c;
     try {
-      const rows = await this.api('docs?select=path,data&limit=10000');
+      const rows = [];
+      // La API devuelve como máximo 1000 filas por petición
+      for (let from = 0; ; from += 1000) { const page = await this.api('rpc/load_docs?order=path&limit=1000&offset='+from, {method:'POST', body:{}}); rows.push(...page); if (page.length < 1000) break; }
       c = Object.fromEntries(rows.map(r => [r.path, r.data]));
       for (const [p, i] of Object.entries(this.ls('mp:outbox') || {})) i.data === null ? delete c[p] : c[p] = i.data;
       this.ls('mp:cache', c);

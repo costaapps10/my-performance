@@ -68,9 +68,8 @@ async function restore(file) {
     if (!['forja','myperformance'].includes(data.app) || !Array.isArray(data.workouts) || !data.settings || !Array.isArray(data.plan?.routines)) throw 0;
     if (!data.workouts.every(w => /^[\w-]{1,40}$/.test(w.id) && /^\d{4}-\d{2}-\d{2}$/.test(w.date) && typeof w.name === 'string' && Array.isArray(w.exercises))) throw 0;
   } catch (e) { return toast('El archivo no es una copia válida de My Performance.'); }
-  confirmBox('Restaurar copia', `Contiene ${data.workouts.length} entrenamientos. Se añadirán a los actuales (los repetidos se actualizan) y se sustituirán ajustes, rutinas, ejercicios, objetivos y medidas.`, 'Restaurar', async () => {
-    BK.slice(0,-1).forEach(k => { if (data[k]) { S[k] = {...S[k], ...data[k]}; Store.save(k); } });
-    for (const w of data.workouts) await Store.putWorkout(w);
+  confirmBox('Restaurar copia', `Contiene ${data.workouts.length} entrenamientos. Se añadirán a los actuales junto con rutinas, ejercicios, ajustes y medidas. Lo repetido se actualiza con la copia; no se borra nada.`, 'Restaurar', async () => {
+    await importData(data, true);
     toast('Copia restaurada.'); render();
   });
 }
@@ -167,6 +166,11 @@ const A = {
     try { await Cloud.rpc('delete_my_account'); } catch (e) { return toast('No se pudo eliminar: '+e.message); }
     try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} location.reload();
   }),
+  'cloud-test':async () => {
+    try { await Cloud.flush(); await Cloud.test(); toast('Conexión correcta: se ha escrito y leído en Supabase.'); }
+    catch (e) { toast('Sin conexión con Supabase: '+e.message); }
+  },
+  'cloud-sync':async () => { await Cloud.flush(); render(); toast(Cloud.pending() ? 'Aún hay cambios sin subir: '+(Cloud.lastError || 'sin conexión') : 'Todo sincronizado.'); },
   csv:exportCSV,
   backup:() => download(`my-performance-copia-${today()}.json`, JSON.stringify({app:'myperformance', version:2, ...Object.fromEntries(BK.map(k => [k, S[k]]))}))
 };
@@ -242,7 +246,9 @@ async function boot() {
   route = location.hash.slice(1) || 'inicio';
   if (Cloud.cfg && !Cloud.session) return authScreen();
   if (window.MP_CONFIG && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
-  await Store.init(); Run.restore(); render();
+  // Enlace de confirmación del correo: se limpia la dirección
+  if (location.hash.includes('access_token=')) { history.replaceState(null, '', location.pathname); route = 'inicio'; }
+  await Store.init(); Run.restore(); render(); offerMigration();
   const friend = new URLSearchParams(location.search).get('amigo');
   if (Cloud.cfg && friend && S.settings.onboarded) { history.replaceState(null, '', location.pathname + '#community'); route = 'community'; await socialLoad(); if (Social.data?.me) confirmBox('Invitación', `¿Enviar solicitud de amistad a @${friend}?`, 'Enviar', () => act(() => sendRequest(friend), 'Solicitud enviada.')); }
 }
