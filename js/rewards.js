@@ -100,6 +100,19 @@ function badgesCard() {
   return card(`Insignias · ${n} de ${all.length}`, ['Constancia','Fuerza','Running'].map(c => `<h3>${c}</h3><div class="medals">${all.filter(b => b.cat === c).map(medal).join('')}</div>`).join(''));
 }
 
+// Tarjeta de Inicio: puntos, últimas insignias (o la siguiente) y acceso al ranking
+function homeRewards() {
+  const all = badges(), got = all.filter(b => b.got), latest = [...got].sort((a,b) => (b.date || '').localeCompare(a.date || '')).slice(0,3);
+  const next = all.filter(b => !b.got).sort((a,b) => b.have/b.need - a.have/a.need)[0];
+  const disc = b => `<span class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${BADGE_ICONS[b.cat]}"/></svg></span>`;
+  const body = latest.length ? `<div class="hr-badges">${latest.map(b => `<div class="hr-badge got">${disc(b)}<b>${esc(b.title)}</b></div>`).join('')}</div>`
+    : `<div class="hr-next">${disc(next)}<div><small>Siguiente insignia</small><b>${esc(next.title)}</b><span>${esc(next.desc)} · ${num(Math.floor(next.have*10)/10)} de ${num(next.need)}</span>${progressBar(Math.round(next.have/next.need*100))}</div></div>`;
+  return `<section class="card home-rewards" aria-label="Puntos e insignias">
+    <div class="hr-top"><div><b class="acc">${weekPoints().toLocaleString('es-ES')}</b><span>puntos esta semana</span></div><div><b>${pointsFor().points.toLocaleString('es-ES')}</b><span>puntos totales</span></div></div>
+    <div class="hr-actions">${Cloud.cfg ? btn('Ver ranking','rank-open',{},'pri') : ''}${btn(`Insignias ${got.length}/${all.length}`,'go',{to:'ajustes'})}</div>
+    ${body}</section>`;
+}
+
 // ===== Ranking entre amigos =====
 const Rank = {period:'week', rows:{}, error:'', missing:false, loading:false, version:0};
 const rankReset = () => Object.assign(Rank, {rows:{}, error:'', missing:false, version:Rank.version + 1});
