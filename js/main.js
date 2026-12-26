@@ -75,7 +75,7 @@ async function restore(file) {
 }
 
 const A = {
-  ...SOCIAL_ACTIONS,
+  ...SOCIAL_ACTIONS, ...REWARD_ACTIONS,
   'run-start':() => Run.start(), 'run-pause':() => Run.pause(), 'run-stop':() => Run.stop(),
   'run-discard':() => confirmBox('Descartar carrera', 'Se perderá el recorrido.', 'Descartar', () => { Run.clear(); render(); }),
   'run-fav':d => { const w = S.workouts.find(x => x.id === d.id); Store.putWorkout({...w, fav:!w.fav}); render(); },
@@ -91,7 +91,7 @@ const A = {
   report:d => { UI.report = d.v; UI.offset = 0; render(); }, offset:d => { UI.offset = Math.min(0, UI.offset+Number(d.n)); render(); },
   start:d => startLive(routineById(d.r)), manual:d => startManual(d.d, routineById(d.r)),
   dup:d => startLive(S.workouts.find(w => w.id === d.id)),
-  attend:d => { const x = draftFrom(null, d.d); x.name = 'Asistencia'; Store.putWorkout(x); closeModal(); render(); toast('Día marcado.'); },
+  attend:d => { const x = draftFrom(null, d.d); x.name = 'Asistencia'; reward(() => Store.putWorkout(x)); closeModal(); render(); toast('Día marcado.'); },
   'day-set':d => { S.plan.overrides[d.d] = $('#dayplan').value; Store.save('plan'); closeModal(); render(); },
   'day-move':d => { const to = $('#mvto').value; if (!to || to === d.d) return toast('Elige otra fecha.'); S.plan.overrides[to] = plannedOn(d.d); S.plan.overrides[d.d] = 'rest'; Store.save('plan'); closeModal(); render(); toast('Sesión movida.'); },
   'w-move':d => { const v = $('#mv').value; if (!v || v > today()) return toast('Elige una fecha válida.'); Store.putWorkout({...S.workouts.find(w=>w.id===d.id), date:v}); closeModal(); render(); },

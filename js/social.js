@@ -4,7 +4,7 @@ const Social = {data:null, loading:false, error:'', tab:'muro', open:null};
 const enc = encodeURIComponent;
 async function socialLoad() {
   if (Social.loading) return;
-  Social.loading = true; Social.error = '';
+  Social.loading = true; Social.error = ''; rankReset();
   try {
     const [me, links, posts, groups, challenges, notes] = await Promise.all([
       Cloud.api(`profiles?select=id,username,sports,goal,stats_visibility&id=eq.${Cloud.session.uid}`),
@@ -107,7 +107,7 @@ function socialView() {
   const d = Social.data, me = d.me?.id;
   if (!d.me) return `<div class="head"><h1>Community</h1></div>${card('Únete', `<p class="mut">Elige un nombre de usuario para que tus amigos te encuentren. Nada se publica solo.</p>${btn('Crear mi usuario','s-profile',{},'pri')}`, 'hero')}`;
   const person = (l, actions) => `<div class="item"><div><b>@${esc(l.username)}</b>${l.stats ? `<div class="small mut">${Number(l.stats.workouts)} entrenos · ${num(Number(l.stats.km))} km · ${Number(l.stats.records)} récords · racha ${Number(l.stats.streak)}</div>` : ''}</div><div class="row">${actions}</div></div>`;
-  const tabs = [['muro','Muro'],['amigos','Amigos'],['retos','Retos'],['grupos','Grupos'],['avisos','Avisos']];
+  const tabs = [['muro','Muro'],['ranking','Ranking'],['amigos','Amigos'],['retos','Retos'],['grupos','Grupos'],['avisos','Avisos']];
   let body = '';
   if (Social.tab === 'muro') {
     const mine = live().slice(-5).reverse();
@@ -119,6 +119,8 @@ function socialView() {
       + card('Mis amigos', friends().map(l => person(l, btn('Eliminar','s-unfriend',{id:l.id},'sm') + btn('Bloquear','s-block',{id:l.id},'sm danger'))).join('') || empty('Todavía no tienes amigos añadidos.'))
       + (out.length ? card('Enviadas', out.map(l => person(l, btn('Cancelar','s-unfriend',{id:l.id},'sm'))).join('')) : '')
       + card('Privacidad', `<p class="small mut">@${esc(d.me.username)} · estadísticas ${d.me.stats_visibility === 'friends' ? 'visibles para amigos' : 'ocultas'}.</p><div class="row">${btn('Editar perfil','s-profile',{},'sm')}${btn('Ver bloqueados','s-blocked',{},'sm')}</div>`);
+  } else if (Social.tab === 'ranking') {
+    body = rankView();
   } else if (Social.tab === 'retos') {
     const M = {days:'días activos', workouts:'entrenamientos', km:'km'};
     body = btn('Crear reto','s-challenge',{},'pri') + (d.challenges.map(c => {
@@ -133,12 +135,12 @@ function socialView() {
     body = card('Avisos', `<div class="list">${on.map(n => `<div class="item"><div>@${esc(n.username)} ${NOTE_TEXT[n.kind] || ''}<div class="small mut">${new Date(n.created_at).toLocaleDateString('es-ES')}</div></div></div>`).join('') || empty('Sin avisos.')}</div>`)
       + card('Qué quiero recibir', Object.entries(NOTE_TEXT).map(([k,t]) => `<label class="check"><input type="checkbox" data-mute="${k}" ${(S.settings.muted || []).includes(k) ? '' : 'checked'}>Alguien ${t}</label>`).join(''));
   }
-  return `<div class="head"><h1>Community</h1>${btn('Actualizar','s-reload',{},'sm')}</div><div class="row">${tabs.map(([k,l]) => btn(l,'s-tab',{v:k},Social.tab === k ? 'pri sm' : 'sm')).join('')}</div>${body}`;
+  return `<div class="head"><h1>Community</h1>${btn('Actualizar','s-reload',{},'sm')}</div><div class="row tabs">${tabs.map(([k,l]) => btn(l,'s-tab',{v:k},Social.tab === k ? 'pri sm' : 'sm')).join('')}</div>${body}`;
 }
 const pick = (title, fn) => formModal(title, [{name:'who',label:'Amigo',type:'select',options:friends().map(f => [f.id,f.username])}], v => { if (!v.who) { toast('Primero añade amigos.'); return false; } fn(v.who); });
 const del = path => Cloud.api(path, {method:'DELETE'});
 const SOCIAL_ACTIONS = {
-  's-tab':d => { Social.tab = d.v; render(); }, 's-reload':() => socialLoad(), 's-profile':() => profileSetup(Social.data?.me),
+  's-tab':d => { if (d.v === 'ranking') rankStale(); Social.tab = d.v; render(); }, 's-reload':() => socialLoad(), 's-profile':() => profileSetup(Social.data?.me),
   's-publish':d => publishForm('workout', d.id), 's-routine':() => publishForm('routine', $('#shr').value), 's-import':d => importRoutine(d.id),
   's-open':d => { Social.open = Social.open === d.id ? null : d.id; render(); },
   's-like':d => act(() => Social.data.posts.find(p => p.id === d.id).liked ? del(`likes?post_id=eq.${d.id}&user_id=eq.${Social.data.me.id}`) : post('likes', {post_id:d.id})),

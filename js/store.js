@@ -81,11 +81,13 @@ const Store = {
     const i = S.workouts.findIndex(x => x.id === w.id);
     i < 0 ? S.workouts.push(w) : S.workouts[i] = w;
     this.sort();
+    if (typeof rankStale === 'function') rankStale();
     if (this.mode === 'db') return this.queue(w.id, () => this.coll().doc(w.id).set(structuredClone(w)));
     if (!this.local('workouts', S.workouts)) toast('El navegador no permite guardar datos.');
   },
   removeWorkout(id) {
     S.workouts = S.workouts.filter(w => w.id !== id);
+    if (typeof rankStale === 'function') rankStale();
     if (this.mode === 'db') return this.queue(id, () => this.coll().doc(id).delete());
     this.local('workouts', S.workouts);
   }

@@ -13,12 +13,6 @@ function cardioText(w) {
   else parts.push(`${num(Math.round(w.km / sec * 36000) / 10)} km/h`);
   return parts.join(' · ');
 }
-function achievements() {
-  const list = live(), km = Math.max(0, ...list.filter(w => w.sport === 'running').map(w => w.km)), prs = events().filter(e => e.type === 'pr').length;
-  return [['Primer entreno','Registra uno',list.length >= 1],['10 entrenos',`${Math.min(10,list.length)} de 10`,list.length >= 10],['50 entrenos',`${Math.min(50,list.length)} de 50`,list.length >= 50],
-    ['Primer récord','Supera una marca',prs >= 1],['4 semanas seguidas',`${Math.min(4,weekStreak())} de 4`,weekStreak() >= 4],['5 km corriendo',`Mejor: ${num(km)} km`,km >= 5]];
-}
-
 Views.community = () => {
   if (Cloud.cfg) return socialView();
   const p = S.profile, list = live(), recent = list.slice(-6).reverse();
@@ -29,7 +23,7 @@ Views.community = () => {
   <div class="stats">${stat(list.length,'entrenamientos')}${stat(num(Math.round(sum(list.map(w=>w.km||0))*10)/10),'km recorridos')}${stat(events().filter(e=>e.type==='pr').length,'récords')}</div>
   ${card('Compartir', `<p class="small mut">Crea una imagen para enviarla por WhatsApp, Instagram o donde quieras.</p><div class="list">${recent.map(w => `<div class="item"><div>${esc(w.name)}<div class="small mut">${fdate(w.date)}</div></div>${btn('Compartir','share',{id:w.id},'pri sm')}</div>`).join('') || empty('Cuando guardes un entrenamiento, podrás compartirlo aquí.')}</div>
     ${S.plan.routines.length ? `<label>Rutina<select id="shr">${opts(S.plan.routines.map(r=>[r.id,r.name]))}</select></label><div class="row">${btn('Compartir rutina','share-routine',{},'sm')}</div>` : ''}`)}
-  ${card('Logros', `<div class="grid">${achievements().map(([t,s,got]) => `<div class="badge ${got?'got':''}">${icon('cup')}<div><b>${t}</b><div class="small mut">${got ? 'Conseguido' : s}</div></div></div>`).join('')}</div>`)}
+  ${badgesCard()}
   ${card('Amigos, muro y retos', '<p class="mut">Todavía no están disponibles. Necesitan que otras personas puedan entrar con su propia cuenta, y esta versión de la app es solo tuya.</p>')}`;
 };
 

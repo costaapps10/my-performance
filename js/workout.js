@@ -73,7 +73,7 @@ function finish(key) {
     if (key === 'a') w.duration = Math.round((Date.now()-w.start)/1000);
     delete w.updated;
     const before = events().length;
-    Store.putWorkout(w);
+    reward(() => Store.putWorkout(w));
     let changed = false;
     w.exercises.forEach(e => { if (S.recs.next[e.exId] && e.sets.some(s => s.w >= S.recs.next[e.exId] - .01)) { delete S.recs.next[e.exId]; changed = true; } });
     if (changed) Store.save('recs');
