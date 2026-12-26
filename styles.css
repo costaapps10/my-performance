@@ -127,3 +127,14 @@ nav a.on{background:var(--acc);color:var(--accink)}
 .rank .val{font:800 1.2rem var(--disp);text-align:right;font-variant-numeric:tabular-nums}.rank .val small{font-size:10px;color:var(--mut);margin-left:2px}
 .vs{display:flex;flex-direction:column;gap:4px}.vs div{display:grid;grid-template-columns:40px minmax(0,1fr) 76px;gap:8px;align-items:center}.vs i{display:block;height:10px;border-radius:9px;background:var(--acc);min-width:3px}.vs .other i{background:var(--fg)}.vs small{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
 .row.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.row.tabs button{flex:none}
+/* Tarjeta de puntos en Inicio */
+.home-rewards{gap:10px;padding-block:14px;border-color:var(--acc);background:linear-gradient(140deg,#c6f43224,#1b1d1b 45%)}
+.hr-top{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hr-top>div+div{border-left:1px solid var(--line);padding-left:14px}
+.hr-top b{display:block;font:italic 800 2rem/1.05 var(--disp);font-variant-numeric:tabular-nums}.hr-top span{font-size:12px;color:var(--mut)}
+.home-rewards .disc{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--s2);color:var(--mut);border:2px solid var(--line)}.home-rewards .disc svg{width:20px;height:20px}
+.hr-badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hr-badge{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;min-width:0}.hr-badge b{font:700 11px/1.25 var(--disp)}
+.home-rewards .got .disc{background:var(--acc);color:var(--accink);border-color:var(--acc);box-shadow:0 0 14px #c6f43255}
+.hr-next{display:flex;gap:12px;align-items:center}.hr-next>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hr-next small{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}.hr-next b{font:700 14px var(--disp)}.hr-next span{font-size:12px;color:var(--mut)}
+.hr-actions{display:flex;gap:8px}.hr-actions button{flex:1;min-width:0;min-height:42px}
