@@ -108,3 +108,22 @@ nav a.on{background:var(--acc);color:var(--accink)}
 #rest .dock{bottom:calc(82px + env(safe-area-inset-bottom,0px))}
 .ringrow{gap:14px}.activity b{font-size:1.2rem}
 }
+
+/* Puntos, insignias y ranking */
+.score{font:italic 800 2.6rem/1 var(--disp);color:var(--acc);font-variant-numeric:tabular-nums}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.duo div{background:var(--s2);border-radius:14px;padding:10px 12px}.duo b{display:block;font:700 1.3rem var(--disp)}.duo span{font-size:11px;color:var(--mut)}
+.medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.medal{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:12px 6px;border:1px solid var(--line);border-radius:16px;min-width:0}
+.medal .disc{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--s2);color:var(--mut);border:2px solid var(--line)}
+.medal svg{width:26px;height:26px}.medal b{font:700 12px/1.25 var(--disp)}.medal small{font-size:10px;color:var(--mut);line-height:1.3}.medal em{font-size:10px;font-style:normal;font-weight:700;color:var(--mut);margin-top:auto}
+.medal.got{border-color:#c6f43266;background:#c6f4320d}.medal.got .disc{background:var(--acc);color:var(--accink);border-color:var(--acc);box-shadow:0 0 18px #c6f43255}.medal.got em{color:var(--acc)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--s1);border:1px solid var(--line);border-radius:99px;padding:4px;gap:4px}.seg button{border:0;background:none}.seg button.on{background:var(--acc);color:var(--accink)}
+.rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rank li{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px;border-radius:16px;border:1px solid var(--line)}
+.rank li.me{border-color:var(--acc);background:#c6f43212}
+.rank .pos{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:800 14px var(--disp);background:var(--s2)}
+.rank .top1 .pos{background:var(--acc);color:var(--accink)}.rank .top2 .pos{background:var(--fg);color:var(--accink)}.rank .top3 .pos{border:2px solid var(--acc);color:var(--acc)}
+.rank .who b,.rank .who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank .who small{font-size:11px;color:var(--mut)}
+.rank .val{font:800 1.2rem var(--disp);text-align:right;font-variant-numeric:tabular-nums}.rank .val small{font-size:10px;color:var(--mut);margin-left:2px}
+.vs{display:flex;flex-direction:column;gap:4px}.vs div{display:grid;grid-template-columns:40px minmax(0,1fr) 76px;gap:8px;align-items:center}.vs i{display:block;height:10px;border-radius:9px;background:var(--acc);min-width:3px}.vs .other i{background:var(--fg)}.vs small{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
+.row.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.row.tabs button{flex:none}

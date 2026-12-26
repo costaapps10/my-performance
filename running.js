@@ -15,7 +15,7 @@ function bestFor(dist, list = runs()) {
 function metGoals() { return S.goals.list.filter(g => goalProgress(g).pct >= 100).map(g => g.id); }
 function saveActivity(w) {
   const before = metGoals();
-  Store.putWorkout(w);
+  reward(() => Store.putWorkout(w));
   const won = S.goals.list.filter(g => !before.includes(g.id) && goalProgress(g).pct >= 100);
   toast(won.length ? `¡Objetivo conseguido! ${goalProgress(won[0]).label}` : 'Actividad guardada.');
 }

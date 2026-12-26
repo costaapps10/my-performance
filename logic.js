@@ -23,7 +23,7 @@ const e1rm = (w, r) => w > 0 ? w * (1 + Math.min(r, 20)/30) : r;
 const setsOf = e => (e.sets || []).filter(s => s.done && s.r > 0);
 const volume = w => sum(w.exercises.flatMap(e => setsOf(e).map(s => s.w * s.r)));
 
-function history(exId, list = live()) {
+function exHistory(exId, list = live()) {
   return list.flatMap(w => w.exercises.filter(e => e.exId === exId && setsOf(e).length).map(e => {
     const sets = setsOf(e), top = Math.max(...sets.map(s => s.w)), atTop = sets.filter(s => s.w === top);
     return {wid:w.id, date:w.date, e, sets, top, atTop, reps:sets.map(s => s.r), vol:sum(sets.map(s => s.w*s.r)),
@@ -33,7 +33,7 @@ function history(exId, list = live()) {
 const usedIds = list => [...new Set((list || live()).flatMap(w => w.exercises.filter(e => setsOf(e).length).map(e => e.exId)))];
 
 function records(exId) {
-  const h = history(exId); if (!h.length) return null;
+  const h = exHistory(exId); if (!h.length) return null;
   const best = f => h.reduce((a,b) => f(b) > f(a) ? b : a);
   return {weight:best(x => x.top), e1:best(x => x.score), vol:best(x => x.vol)};
 }
@@ -41,7 +41,7 @@ function records(exId) {
 function events(list = live()) {
   const out = [], seen = {};
   for (const w of list) for (const e of w.exercises) {
-    const h = history(e.exId, [{...w, exercises:[e]}])[0]; if (!h) continue;
+    const h = exHistory(e.exId, [{...w, exercises:[e]}])[0]; if (!h) continue;
     const p = seen[e.exId];
     if (p) {
       const base = {date:w.date, exId:e.exId, wid:w.id};
@@ -56,7 +56,7 @@ function events(list = live()) {
 }
 
 function stall(exId) {
-  const h = history(exId), K = S.settings.stallSessions;
+  const h = exHistory(exId), K = S.settings.stallSessions;
   let best = -1, at = 0;
   h.forEach((x,i) => { if (x.score > best + 1e-6) { best = x.score; at = i; } });
   const flat = h.length - 1 - at;
@@ -75,7 +75,7 @@ function stall(exId) {
 
 // Recomendación de subida: exige repeticiones, técnica, sensaciones y ausencia de molestias
 function progression(exId) {
-  const h = history(exId); if (!h.length) return null;
+  const h = exHistory(exId); if (!h.length) return null;
   const N = S.settings.reviewEvery, l = h[h.length-1], ex = exById(exId), recent = h.slice(-N);
   const sets = l.e.targetSets || 3, reps = l.e.targetReps || 12, why = [];
   if (recent.length < N) why.push(`Faltan sesiones: ${recent.length} de ${N}.`);

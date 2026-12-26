@@ -4,7 +4,7 @@ const Social = {data:null, loading:false, error:'', tab:'muro', open:null};
 const enc = encodeURIComponent;
 async function socialLoad() {
   if (Social.loading) return;
-  Social.loading = true; Social.error = '';
+  Social.loading = true; Social.error = ''; rankReset();
   try {
     const [me, links, posts, groups, challenges, notes] = await Promise.all([
       Cloud.api(`profiles?select=id,username,sports,goal,stats_visibility&id=eq.${Cloud.session.uid}`),
@@ -107,7 +107,7 @@ function socialView() {
   const d = Social.data, me = d.me?.id;
   if (!d.me) return `<div class="head"><h1>Community</h1></div>${card('Únete', `<p class="mut">Elige un nombre de usuario para que tus amigos te encuentren. Nada se publica solo.</p>${btn('Crear mi usuario','s-profile',{},'pri')}`, 'hero')}`;
   const person = (l, actions) => `<div class="item"><div><b>@${esc(l.username)}</b>${l.stats ? `<div class="small mut">${Number(l.stats.workouts)} entrenos · ${num(Number(l.stats.km))} km · ${Number(l.stats.records)} récords · racha ${Number(l.stats.streak)}</div>` : ''}</div><div class="row">${actions}</div></div>`;
-  const tabs = [['muro','Muro'],['amigos','Amigos'],['retos','Retos'],['grupos','Grupos'],['avisos','Avisos']];
+  const tabs = [['muro','Muro'],['ranking','Ranking'],['amigos','Amigos'],['retos','Retos'],['grupos','Grupos'],['avisos','Avisos']];
   let body = '';
   if (Social.tab === 'muro') {
     const mine = live().slice(-5).reverse();
@@ -119,6 +119,8 @@ function socialView() {
       + card('Mis amigos', friends().map(l => person(l, btn('Eliminar','s-unfriend',{id:l.id},'sm') + btn('Bloquear','s-block',{id:l.id},'sm danger'))).join('') || empty('Todavía no tienes amigos añadidos.'))
       + (out.length ? card('Enviadas', out.map(l => person(l, btn('Cancelar','s-unfriend',{id:l.id},'sm'))).join('')) : '')
       + card('Privacidad', `<p class="small mut">@${esc(d.me.username)} · estadísticas ${d.me.stats_visibility === 'friends' ? 'visibles para amigos' : 'ocultas'}.</p><div class="row">${btn('Editar perfil','s-profile',{},'sm')}${btn('Ver bloqueados','s-blocked',{},'sm')}</div>`);
+  } else if (Social.tab === 'ranking') {
+    body = rankView();
   } else if (Social.tab === 'retos') {
     const M = {days:'días activos', workouts:'entrenamientos', km:'km'};
     body = btn('Crear reto','s-challenge',{},'pri') + (d.challenges.map(c => {
@@ -133,12 +135,12 @@ function socialView() {
     body = card('Avisos', `<div class="list">${on.map(n => `<div class="item"><div>@${esc(n.username)} ${NOTE_TEXT[n.kind] || ''}<div class="small mut">${new Date(n.created_at).toLocaleDateString('es-ES')}</div></div></div>`).join('') || empty('Sin avisos.')}</div>`)
       + card('Qué quiero recibir', Object.entries(NOTE_TEXT).map(([k,t]) => `<label class="check"><input type="checkbox" data-mute="${k}" ${(S.settings.muted || []).includes(k) ? '' : 'checked'}>Alguien ${t}</label>`).join(''));
   }
-  return `<div class="head"><h1>Community</h1>${btn('Actualizar','s-reload',{},'sm')}</div><div class="row">${tabs.map(([k,l]) => btn(l,'s-tab',{v:k},Social.tab === k ? 'pri sm' : 'sm')).join('')}</div>${body}`;
+  return `<div class="head"><h1>Community</h1>${btn('Actualizar','s-reload',{},'sm')}</div><div class="row tabs">${tabs.map(([k,l]) => btn(l,'s-tab',{v:k},Social.tab === k ? 'pri sm' : 'sm')).join('')}</div>${body}`;
 }
 const pick = (title, fn) => formModal(title, [{name:'who',label:'Amigo',type:'select',options:friends().map(f => [f.id,f.username])}], v => { if (!v.who) { toast('Primero añade amigos.'); return false; } fn(v.who); });
 const del = path => Cloud.api(path, {method:'DELETE'});
 const SOCIAL_ACTIONS = {
-  's-tab':d => { Social.tab = d.v; render(); }, 's-reload':() => socialLoad(), 's-profile':() => profileSetup(Social.data?.me),
+  's-tab':d => { if (d.v === 'ranking') rankStale(); Social.tab = d.v; render(); }, 's-reload':() => socialLoad(), 's-profile':() => profileSetup(Social.data?.me),
   's-publish':d => publishForm('workout', d.id), 's-routine':() => publishForm('routine', $('#shr').value), 's-import':d => importRoutine(d.id),
   's-open':d => { Social.open = Social.open === d.id ? null : d.id; render(); },
   's-like':d => act(() => Social.data.posts.find(p => p.id === d.id).liked ? del(`likes?post_id=eq.${d.id}&user_id=eq.${Social.data.me.id}`) : post('likes', {post_id:d.id})),
@@ -180,30 +182,62 @@ addEventListener('change', ev => {
 });
 
 // Pantalla de registro e inicio de sesión de la versión publicada
-// Mensaje de acceso. Si Supabase rechaza algo de la configuración, se muestra su respuesta literal.
+// Mensaje de acceso: explicación en español y, debajo, la respuesta literal de Supabase
+const AUTH_ERRORS = {
+  invalid_credentials:'Correo o contraseña incorrectos. Si aún no tienes cuenta, pulsa «Crear cuenta».',
+  email_not_confirmed:'Tu cuenta existe, pero falta confirmar el correo.',
+  user_already_exists:'Ese correo ya tiene cuenta: pulsa «Entrar».',
+  email_exists:'Ese correo ya tiene cuenta: pulsa «Entrar».',
+  weak_password:'La contraseña es demasiado débil. Usa una más larga, con letras y números.',
+  email_address_invalid:'Supabase no acepta esa dirección de correo.',
+  email_address_not_authorized:'El servicio de correo de prueba de Supabase solo envía a los miembros de tu proyecto. Configura un SMTP propio o desactiva la confirmación por correo.',
+  over_email_send_rate_limit:'Supabase ha llegado al límite de correos. Espera una hora antes de volver a intentarlo.',
+  over_request_rate_limit:'Demasiados intentos seguidos. Espera unos minutos.',
+  signup_disabled:'El registro de cuentas nuevas está desactivado en Supabase.',
+  email_provider_disabled:'El registro con correo está desactivado en Supabase.'
+};
 function authError(e) {
-  if (e.status === 429) return 'Demasiados intentos o correos. Espera unos minutos.';
-  if (/already registered/i.test(e.message)) return 'Ese correo ya tiene cuenta: pulsa «Entrar».';
-  if (e.status === 401 || e.status === 403) {
-    const k = Cloud.cfg.key;
-    return `Supabase ha rechazado la petición (${e.status}: ${e.message}). Proyecto ${new URL(Cloud.cfg.url).hostname.split('.')[0]}, clave ${k.slice(0,20)}…${k.slice(-4)}, versión ${Cloud.cfg.build || 'antigua'}.`;
-  }
-  if (e.status === 400 && /invalid login|not confirmed/i.test(e.message)) return 'Correo o contraseña incorrectos, o cuenta sin confirmar.';
-  if (e instanceof TypeError) return 'No se puede conectar con Supabase. Revisa tu conexión y la URL.';
-  return e.message;
+  if (e instanceof TypeError) return 'No se puede conectar con Supabase. Revisa tu conexión y la URL. (' + e.message + ')';
+  const text = AUTH_ERRORS[e.code] || (e.status === 401 ? 'Supabase ha rechazado la clave de la app.' : /sending .*email/i.test(e.message) ? 'Supabase no ha podido enviar el correo de confirmación.' : 'No se ha podido completar.');
+  return `${text}\nSupabase: ${e.message} (${e.status || 'sin estado'}${e.code && e.code !== e.status ? ', ' + e.code : ''}) · versión ${Cloud.cfg.build || 'local'}`;
 }
-function authScreen(msg = '') {
+// Vuelta desde el enlace del correo de confirmación
+function authReturn() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (!p.has('access_token') && !p.has('error_description')) return authScreen();
+  history.replaceState(null, '', location.pathname); route = 'inicio';
+  p.has('access_token') ? authScreen('Correo confirmado. Escribe tus datos y pulsa «Entrar».', {ok:true})
+    : authScreen('El enlace del correo no es válido o ha caducado: ' + p.get('error_description'));
+}
+function authScreen(msg = '', {ok = false, email = '', resend = false} = {}) {
   document.body.dataset.route = 'bienvenida';
   $('#app').innerHTML = `<main class="welcome"><img src="brand/logo-oscuro.svg" alt="My Performance"><p class="slogan">TU OBJETIVO. TU PROGRESO.<br><span class="acc">TU MEJOR VERSIÓN.</span></p>
-  <form id="auth" class="card" style="width:min(360px,100%);text-align:left"><label>Correo<input type="email" name="email" autocomplete="email" required></label><label>Contraseña (mínimo 8)<input type="password" name="password" minlength="8" autocomplete="current-password" required></label>
-  <p class="small warn" role="alert">${esc(msg)}</p><button class="pri big" name="in">Entrar</button><button class="big" name="up">Crear cuenta</button></form></main>`;
-  $('#auth').onsubmit = async ev => {
-    ev.preventDefault();
-    const f = ev.target.elements, isNew = ev.submitter?.name === 'up', email = f.email.value.trim();
+  <form id="auth" class="card" style="width:min(360px,100%);text-align:left"><label>Correo<input type="email" name="email" autocomplete="email" autocapitalize="none" value="${esc(email)}" required></label><label>Contraseña (mínimo 8)<input type="password" name="password" minlength="8" autocomplete="current-password" required></label>
+  <p class="small ${ok ? 'acc' : 'warn'}" role="alert" style="white-space:pre-line;overflow-wrap:anywhere">${esc(msg)}</p>${resend ? '<button type="button" class="sm" id="resend">Reenviar correo de confirmación</button>' : ''}<button class="pri big" name="in">Entrar</button><button type="button" class="big" name="up">Crear cuenta</button></form></main>`;
+  const form = $('#auth'), f = form.elements;
+  // Cada botón tiene su propia acción: no depende de cuál «envió» el formulario (falla en algunos iPhone)
+  const run = async (isNew) => {
+    if (!form.reportValidity()) return;
+    const mail = f.email.value.trim(), password = f.password.value;
+    const buttons = form.querySelectorAll('button'), note = form.querySelector('[role=alert]');
+    buttons.forEach(b => b.disabled = true);
+    note.className = 'small mut'; note.textContent = isNew ? 'Creando cuenta…' : 'Entrando…';
     try {
-      if (!await Cloud.signIn(email, f.password.value, isNew)) return authScreen('Te hemos enviado un correo. Confírmalo y pulsa «Entrar».');
-    } catch (e) { return authScreen(authError(e)); }
+      if (isNew) {
+        const result = await Cloud.signUp(mail, password);
+        if (result === 'confirmar') return authScreen(`Cuenta creada. Hemos enviado un correo a ${mail}: abre el enlace para confirmarla y después pulsa «Entrar». Mira también en spam.`, {ok:true, email:mail, resend:true});
+        if (result === 'existe') return authScreen('Ese correo ya tiene cuenta: pulsa «Entrar».', {email:mail});
+        toast('Cuenta creada.');
+      } else await Cloud.signIn(mail, password);
+    } catch (e) { return authScreen(authError(e), {email:mail, resend:e.code === 'email_not_confirmed'}); }
     UI.started = true;
     try { await boot(); } catch (e) { console.error(e); toast('Has entrado, pero no se han podido cargar los datos: ' + e.message); }
+  };
+  form.onsubmit = ev => { ev.preventDefault(); run(false); };
+  f.up.onclick = () => run(true);
+  if (resend) $('#resend').onclick = async () => {
+    const mail = f.email.value.trim();
+    try { await Cloud.resend(mail); authScreen('Correo reenviado a ' + mail + '.', {ok:true, email:mail}); }
+    catch (e) { authScreen(authError(e), {email:mail, resend:true}); }
   };
 }

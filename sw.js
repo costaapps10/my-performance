@@ -1,7 +1,7 @@
 // Guarda la app en el móvil para abrirla sin cobertura. Los datos van aparte.
-const CACHE = 'mp-v7';
+const CACHE = 'mp-v9';
 const FILES = ['./','index.html','styles.css','config.js','manifest.webmanifest','brand/mp.svg','brand/logo-oscuro.svg','brand/fondo.svg',
-  ...['core','cloud','store','logic','ui','views','workout','community','running','social','builder','migrate','main'].map(n => `js/${n}.js`)];
+  ...['core','cloud','store','logic','ui','views','workout','community','running','rewards','social','builder','migrate','main'].map(n => `js/${n}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

@@ -15,7 +15,7 @@ function recCard(p) {
 function workoutRow(w) {
   return `<div class="item"><div><b>${esc(w.name)}</b><div class="small mut">${w.sport ? `${fdate(w.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})} · ${cardioText(w)}` : `${fdate(w.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})} · ${plural(w.exercises.filter(e=>setsOf(e).length).length, 'ejercicio')} · ${w.duration ? hm(w.duration) : 'sin duración'} · ${fvol(volume(w))}`}</div></div>${btn('Ver','view',{id:w.id},'sm')}</div>`;
 }
-function weightSeries(exId) { return history(exId).map(h => ({label:fdate(h.date), value:toU(h.top)})); }
+function weightSeries(exId) { return exHistory(exId).map(h => ({label:fdate(h.date), value:toU(h.top)})); }
 
 const Views = {
   inicio() {
@@ -23,7 +23,7 @@ const Views = {
     const last = list[list.length-1], next = nextPlanned(), recs = pendingRecs(), notes = notices();
     const todayR = routineById(plannedOn(today()));
     const weeks = [...Array(8)].map((_,i) => { const s = addDays(wk, -7*(7-i)); return {label:fdate(s), value:trainedDays(s, addDays(s,6), list).size}; });
-    const ids = usedIds(list).sort((a,b) => history(b).length - history(a).length);
+    const ids = usedIds(list).sort((a,b) => exHistory(b).length - exHistory(a).length);
     if (!ids.includes(UI.dash)) UI.dash = ids[0];
     const prs = ids.map(id => ({id, r:records(id)})).filter(x => x.r.weight.top > 0).sort((a,b) => b.r.weight.date.localeCompare(a.r.weight.date)).slice(0,5);
     const all = UI.act === 'all', span = all ? list : list.filter(w => w.date >= addDays(today(), -6) && w.date <= today());
@@ -35,7 +35,7 @@ const Views = {
     <h2>${S.active ? 'Tienes un entrenamiento abierto' : todayR ? 'Hoy toca ' + esc(todayR.name) : 'Hoy no hay rutina programada'}</h2>${btn(S.active ? 'Continuar' : 'Empezar entrenamiento','go',{to:'entrenar'},'pri big')}</section>
     <section class="activity"><div class="row between"><h2>Actividad</h2><div>${btn('7 días','act',{v:'week'},all?'':'on')}${btn('Total','act',{v:'all'},all?'on':'')}</div></div>
     <div class="nums"><div><b>${new Set(span.map(w=>w.date)).size}</b><span>Días</span></div><div><b>${span.length}</b><span>Entrenos</span></div><div><b>${sum(span.map(w => w.exercises.filter(e=>setsOf(e).length).length))}</b><span>Ejercicios</span></div><div><b>${Math.round(sum(span.map(w => w.duration||0))/60)}</b><span>Minutos</span></div></div></section>
-    <div class="stats">${stat(`<span class="acc">${list.filter(w => !w.sport && w.date >= wk && w.date <= today()).length}</span>`, 'sesiones de gimnasio esta semana')}${stat(kmTxt(periodKm(wk, today()).km), 'corridos esta semana')}${stat(hm(sum(list.filter(w => w.date >= wk && w.date <= today()).map(w => w.duration||0))), 'actividad esta semana')}${stat(`${metGoals().length}/${S.goals.list.length}`, 'objetivos cumplidos')}${stat(weekStreak(), 'semanas seguidas cumpliendo')}${stat(hm(sum(list.map(w => w.duration||0))), 'tiempo total')}</div>
+    <div class="stats">${stat(`<span class="acc">${list.filter(w => !w.sport && w.date >= wk && w.date <= today()).length}</span>`, 'sesiones de gimnasio esta semana')}${stat(kmTxt(periodKm(wk, today()).km), 'corridos esta semana')}${stat(hm(sum(list.filter(w => w.date >= wk && w.date <= today()).map(w => w.duration||0))), 'actividad esta semana')}${stat(`${metGoals().length}/${S.goals.list.length}`, 'objetivos cumplidos')}${stat(weekStreak(), 'semanas seguidas cumpliendo')}${stat(weekPoints(), 'puntos esta semana')}${stat(earned().length, 'insignias conseguidas')}${stat(hm(sum(list.map(w => w.duration||0))), 'tiempo total')}</div>
     ${card('Progreso del mes', (() => { const m = today().slice(0,8)+'01', l = list.filter(w => w.date >= m && w.date <= today()), g = l.filter(w => !w.sport).length, r = l.filter(w => w.sport === 'running'), b = bestFor(5); return `<div class="row"><span class="pill g">Gimnasio: ${plural(g,'sesión').replace('sesións','sesiones')}</span><span class="pill run">Running: ${kmTxt(sum(r.map(w=>w.km)))} en ${plural(r.length,'carrera')}</span></div>${b ? `<p class="small">Tu mejor 5 km: <b>${clock(b.t)}</b></p>` : ''}<div class="row">${btn('Ir a Running','go',{to:'running'},'sm')}${btn('Ver progreso','go',{to:'progreso'},'sm')}</div>`; })())}
     ${Cloud.cfg && Social.data?.posts.length ? card('Community', `<div class="list">${Social.data.posts.slice(0,3).map(p => `<div class="item"><div><b>@${esc(p.username)}</b><div class="small mut">${esc(p.data?.text)}</div></div></div>`).join('')}</div>${btn('Abrir muro','go',{to:'community'},'sm')}`) : ''}
     ${recs.length ? card('Listo para subir peso', `<div class="list">${recs.map(recCard).join('')}</div>`) : ''}
@@ -84,7 +84,7 @@ const Views = {
     if (!ids.includes(UI.ex)) UI.ex = ids[0];
     let detail = empty('Completa un entrenamiento y aquí verás la evolución de cada ejercicio.');
     if (UI.ex) {
-      const h = history(UI.ex), r = records(UI.ex), st = stall(UI.ex), p = progression(UI.ex);
+      const h = exHistory(UI.ex), r = records(UI.ex), st = stall(UI.ex), p = progression(UI.ex);
       const dates = [...h].reverse().map(x => [x.wid, fdate(x.date,{day:'numeric',month:'short',year:'2-digit'})]);
       if (!h.some(x => x.wid === UI.cmpA)) UI.cmpA = h[0].wid;
       if (!h.some(x => x.wid === UI.cmpB)) UI.cmpB = h[h.length-1].wid;
@@ -118,7 +118,7 @@ const Views = {
     const ul = (a, none) => a.length ? `<div class="list">${a.map(x => `<div class="item"><div>${esc(x)}</div></div>`).join('')}</div>` : empty(none);
     const ups = c.ev.filter(e => e.type === 'up'), prs = c.ev.filter(e => e.type === 'pr');
     const stalled = usedIds().map(stall).filter(Boolean);
-    const gains = usedIds(c.list).map(id => { const h = history(id, c.list), before = history(id).filter(x => x.date < from).pop() || h[0]; return {id, pct:before.score ? (Math.max(...h.map(x=>x.score))-before.score)/before.score*100 : 0}; }).filter(x => x.pct > 0).sort((a,b) => b.pct-a.pct);
+    const gains = usedIds(c.list).map(id => { const h = exHistory(id, c.list), before = exHistory(id).filter(x => x.date < from).pop() || h[0]; return {id, pct:before.score ? (Math.max(...h.map(x=>x.score))-before.score)/before.score*100 : 0}; }).filter(x => x.pct > 0).sort((a,b) => b.pct-a.pct);
     const musclePct = {}; gains.forEach(g => (musclePct[exById(g.id).muscle] ||= []).push(g.pct));
     const buckets = week ? [...Array(7)].map((_,i) => { const d = addDays(from,i); return {label:DAYS[i].slice(0,3), value:toU(sum(c.list.filter(w=>w.date===d).map(volume)))}; })
       : [...Array(6)].map((_,i) => { const s = addDays(monday(to), -7*(5-i)); return {label:fdate(s), value:toU(sum(live().filter(w => w.date >= s && w.date <= addDays(s,6)).map(volume)))}; });
@@ -162,6 +162,7 @@ const Views = {
   ajustes() {
     const trash = S.workouts.filter(w => w.deleted);
     return `<div class="head"><h1>Perfil y ajustes</h1></div>
+    ${pointsCard()}${badgesCard()}
     <form id="settings" class="card"><h2>Datos y preferencias</h2><div class="fields">${settingsFields().filter(f=>f.type!=='check').map(field).join('')}</div>${settingsFields().filter(f=>f.type==='check').map(field).join('')}<button class="pri">Guardar ajustes</button></form>
     ${Cloud.cfg && Cloud.session ? card('Mi cuenta', `<p class="mut">${esc(Cloud.session.email)}</p><p class="small">${Cloud.pending() ? `<span class="pill w">${plural(Cloud.pending(),'cambio')} sin subir</span>` : '<span class="pill g">Sin cambios pendientes</span>'}</p><div class="row">${btn('Probar conexión','cloud-test')}${btn('Sincronizar','cloud-sync')}${btn('Cerrar sesión','logout')}${btn('Eliminar cuenta y datos','delete-account',{},'danger')}</div>`) : ''}
     ${card('Sobre los avisos', '<p class="mut">Los avisos se ven dentro de la app. El fin del descanso suena y, en móviles compatibles, vibra, siempre que la app siga abierta en pantalla. Con el móvil bloqueado o la app cerrada no puede avisarte: esta página no envía notificaciones push. Sube el volumen multimedia; en iPhone el interruptor de silencio puede anular el sonido y no hay vibración.</p>')}

@@ -47,3 +47,8 @@ Si esta misma web guardó datos en el navegador antes de tener cuenta, se ofrece
 - Sin notificaciones push; los avisos se ven dentro de la app.
 - Fotos corporales y foto de perfil no están disponibles en esta versión.
 - Si publicas la app para más personas en la UE, necesitas un aviso de privacidad.
+
+## MY PERFORMANCE 2.0 · Fase 1 (puntos, ranking, insignias)
+- Puntos e insignias funcionan sin tocar la base de datos.
+- Regla única (app y SQL): por día, 10 por gimnasio, 20 más si una sesión tiene 3 series hechas con repeticiones, y 20 por correr o pedalear 1 km o más. Sin papelera, fechas futuras ni otros deportes; el día es el de España.
+- El ranking entre amigos necesita `supabase/migrations/002_puntos_ranking.sql` (revísalo antes de ejecutarlo).
